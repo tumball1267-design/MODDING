@@ -1,0 +1,93 @@
+name: Build Frida Gadget Script (libgadget.script.so)
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+env:
+  FRIDA_VERSION: "17.0.1"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build & Release (32-bit + 64-bit)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Compile dengan frida-compile
+        run: npm run build
+
+      - name: Info hasil compile
+        run: |
+          ls -lh dist/
+          head -5 dist/libgadget.script.so
+
+      - name: Download Frida Gadget 64-bit (arm64)
+        run: |
+          mkdir -p gadget/arm64-v8a
+          curl -fSL \
+            "https://github.com/frida/frida/releases/download/${{ env.FRIDA_VERSION }}/frida-gadget-${{ env.FRIDA_VERSION }}-android-arm64.so.xz" \
+            -o /tmp/gadget64.so.xz
+          xz -d /tmp/gadget64.so.xz
+          mv /tmp/gadget64.so gadget/arm64-v8a/libgadget.so
+
+      - name: Download Frida Gadget 32-bit (arm)
+        run: |
+          mkdir -p gadget/armeabi-v7a
+          curl -fSL \
+            "https://github.com/frida/frida/releases/download/${{ env.FRIDA_VERSION }}/frida-gadget-${{ env.FRIDA_VERSION }}-android-arm.so.xz" \
+            -o /tmp/gadget32.so.xz
+          xz -d /tmp/gadget32.so.xz
+          mv /tmp/gadget32.so gadget/armeabi-v7a/libgadget.so
+
+      - name: Susun & zip paket
+        run: |
+          for ARCH in arm64-v8a armeabi-v7a; do
+            mkdir -p pkg/$ARCH
+            cp gadget/$ARCH/libgadget.so      pkg/$ARCH/
+            cp dist/libgadget.script.so       pkg/$ARCH/
+            cp config/libgadget.config.so     pkg/$ARCH/
+            (cd pkg/$ARCH && zip ../../gadget-$ARCH.zip *)
+          done
+          ls -lh gadget-*.zip
+
+      - name: Create GitHub Release
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "v${{ github.run_number }}"
+          name: "Frida Gadget IL2CPP Hook Build #${{ github.run_number }}"
+          body: |
+            ## IL2CPP Hook — Frida Gadget Build
+
+            | File | Keterangan |
+            |------|-----------|
+            | `libgadget.so` | Frida Gadget v${{ env.FRIDA_VERSION }} |
+            | `libgadget.script.so` | Script hook IL2CPP (compile dari index.js) |
+            | `libgadget.config.so` | Config gadget mode script |
+
+            | Zip | Arsitektur |
+            |-----|-----------|
+            | `gadget-arm64-v8a.zip`   | 64-bit |
+            | `gadget-armeabi-v7a.zip` | 32-bit |
+          files: |
+            gadget-arm64-v8a.zip
+            gadget-armeabi-v7a.zip
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
