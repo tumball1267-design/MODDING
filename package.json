@@ -1,0 +1,16 @@
+{
+  "name": "frida-il2cpp-js",
+  "version": "1.0.0",
+  "description": "IL2CPP hook script untuk Frida Gadget (JavaScript)",
+  "private": true,
+  "scripts": {
+    "build": "frida-compile index.js -o dist/libgadget.script.so -c",
+    "watch": "frida-compile index.js -o dist/libgadget.script.so -w"
+  },
+  "dependencies": {
+    "frida-java-bridge": "^7.0.0"
+  },
+  "devDependencies": {
+    "frida-compile": "^19.1.0"
+  }
+}
